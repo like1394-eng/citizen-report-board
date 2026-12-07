@@ -1,0 +1,9 @@
+{
+  "name": "jebotalk-report-engine",
+  "private": true,
+  "description": "통계 보고서 한글(hwpx)·PDF 생성 엔진 (kordoc). 설치: 이 폴더에서 npm install --omit=optional",
+  "dependencies": {
+    "kordoc": "4.25.2",
+    "puppeteer-core": "24.10.0"
+  }
+}

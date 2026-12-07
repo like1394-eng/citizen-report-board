@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>지역 상세 지도</title>
+<!-- 상황판 '상세 지도' 버튼: 제보 지역·장소를 브이월드 배경지도(일반·위성·하이브리드) 위에 보여 주고
+     CCTV·비 관측소·하천망을 겹친다. 지도 타일·하천은 서버가 대신 받아 오므로 이 화면에는 인증키가 없다 (/api/vw/...).
+     지도 그리기는 이 파일 안의 간단한 코드 (외부 지도 라이브러리 없음). -->
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#0d1219;color:#e4e9ef;font:13px "IBM Plex Sans KR","Malgun Gothic",sans-serif;overflow:hidden}
+#bar{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 10px;background:rgba(13,18,25,.92);border-bottom:1px solid #263243}
+#bar b{font-size:14px}
+#bar .note{color:#9aa8b8;font-size:11px}
+.sp{flex:1}
+button{background:#1a2330;color:#e4e9ef;border:1px solid #334255;border-radius:6px;padding:3px 9px;font:inherit;cursor:pointer}
+button:hover{border-color:#7cc4e4}
+button.on{border-color:#38bdf8;background:rgba(56,189,248,.18)}
+#map{position:fixed;left:0;right:0;top:44px;bottom:0;overflow:hidden;cursor:grab;background:#1a2330;touch-action:none}
+#map.drag{cursor:grabbing}
+#tiles,#tiles2{position:absolute;left:0;top:0}
+#tiles img,#tiles2 img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none}
+svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.mk{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;cursor:pointer}
+.mk.base{width:18px;height:18px;border-radius:50%;background:#ef4444;border:3px solid #fff;box-shadow:0 0 0 3px rgba(239,68,68,.45)}
+.mk.cam{width:14px;height:10px;border-radius:2px;background:#38bdf8;border:1.5px solid #0d1219}
+.mk.cam.nat{background:#a78bfa}
+.mk.aws{min-width:20px;padding:0 4px;height:16px;line-height:16px;border-radius:8px;background:rgba(34,197,94,.9);color:#04210f;font-size:11px;font-weight:700;text-align:center;border:1px solid #fff}
+.mk.aws.dry{background:rgba(148,163,184,.75);color:#0d1219}
+.lab{position:absolute;transform:translate(10px,-50%);white-space:nowrap;font-size:12px;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000;pointer-events:none}
+#msg{position:fixed;left:50%;top:60px;transform:translateX(-50%);z-index:6;background:rgba(127,29,29,.92);color:#fff;padding:6px 12px;border-radius:6px;font-size:12px;max-width:80vw}
+#info{position:fixed;left:8px;bottom:8px;z-index:5;background:rgba(13,18,25,.9);border:1px solid #263243;border-radius:6px;padding:5px 9px;font-size:11px;color:#c9d3e0;max-width:60vw}
+#zoom{position:fixed;right:10px;top:56px;z-index:5;display:flex;flex-direction:column;gap:4px}
+#zoom button{width:30px;height:30px;font-size:17px;padding:0}
+#attr{position:fixed;right:6px;bottom:4px;z-index:5;font-size:10px;color:#fff;text-shadow:0 0 3px #000}
+</style>
+</head>
+<body>
+<div id="bar">
+  <b id="title">지역 상세 지도</b><span class="note" id="basis"></span>
+  <span class="sp"></span>
+  <span id="bases"><button data-b="Base" class="on">일반</button><button data-b="Satellite">위성</button><button data-b="Hybrid">위성+글자</button></span>
+  <button id="tgCam" class="on" title="고속도로·국도 CCTV (누르면 영상)">CCTV</button>
+  <button id="tgAws" class="on" title="기상청 비 관측소 (60분 강수 mm)">비 관측소</button>
+  <button id="tgRiv" title="하천망 (한강홍수통제소) — 지도를 충분히 확대했을 때만 보입니다">하천</button>
+  <button id="close" title="창 닫기">닫기 ✕</button>
+</div>
+<div id="map"><div id="tiles"></div><div id="tiles2"></div><svg id="ov"></svg><div id="marks"></div></div>
+<div id="zoom"><button id="zi" title="확대">＋</button><button id="zo" title="축소">－</button></div>
+<div id="info">드래그로 이동 · 휠로 확대 · 빨간 점이 기준 위치</div>
+<div id="attr">© 브이월드(국토교통부)</div>
+<script>
+const $=s=>document.querySelector(s),map=$("#map"),T1=$("#tiles"),T2=$("#tiles2"),OV=$("#ov"),MK=$("#marks");
+const q=new URLSearchParams(location.search),REGION=q.get("region")||"",PLACE=q.get("place")||"";
+$("#title").textContent=(REGION||"지역")+" 상세 지도";document.title=$("#title").textContent;
+const W2=2**8*0+256; let Z=12,CX=0,CY=0;   // CX,CY: 지도 한가운데의 '세계 좌표(픽셀, 줌 Z)'
+const lon2x=(lon,z)=>(lon+180)/360*256*2**z;
+const lat2y=(lat,z)=>{const s=Math.sin(lat*Math.PI/180);return(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256*2**z;};
+const x2lon=(x,z)=>x/(256*2**z)*360-180;
+const y2lat=(y,z)=>{const n=Math.PI-2*Math.PI*y/(256*2**z);return 180/Math.PI*Math.atan(Math.sinh(n));};
+const sz=()=>({w:map.clientWidth,h:map.clientHeight});
+const toScr=(lat,lon)=>{const{w,h}=sz();return[lon2x(lon,Z)-CX+w/2,lat2y(lat,Z)-CY+h/2];};
+let BASE="Base",state={cam:true,aws:true,riv:false},CAMS=[],BASEPT=null,AWS=[],STREAMS=[],tileErr=false,tOk=0,tBad=0;
+const show=t=>{let m=$("#msg");if(!t){if(m)m.remove();return;}if(!m){m=document.createElement("div");m.id="msg";document.body.append(m);}m.textContent=t;};
+function layers(){return BASE==="Hybrid"?[["Satellite",T1],["Hybrid",T2]]:[[BASE,T1],[null,T2]];}
+function drawTiles(){
+  const{w,h}=sz(),x0=Math.floor((CX-w/2)/256),x1=Math.floor((CX+w/2)/256),y0=Math.floor((CY-h/2)/256),y1=Math.floor((CY+h/2)/256),n=2**Z;
+  for(const[name,box]of layers()){
+    box.textContent="";if(!name)continue;
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+      if(y<0||y>=n)continue;const xx=((x%n)+n)%n;
+      const im=new Image();im.draggable=false;im.src=`/api/vw/tile/${name}/${Z}/${y}/${xx}`;
+      im.style.left=(x*256-CX+w/2)+"px";im.style.top=(y*256-CY+h/2)+"px";
+      // 타일 한두 장이 없는 것은 정상 (위성은 가장자리에 없는 조각이 있다). 받은 것이 하나도 없이 여럿 실패했을 때만 알린다
+      im.onerror=()=>{tBad++;if(!tileErr&&tOk===0&&tBad>=3){tileErr=true;show("지도 타일을 받지 못했습니다 — 서버에 브이월드 인증키(VWORLD_KEY)가 있는지 확인하세요");}};
+      im.onload=()=>{tOk++;if(tileErr){tileErr=false;show("");}};
+      box.append(im);
+    }
+  }
+}
+function mark(cls,lat,lon,text,title,click,label){
+  const[x,y]=toScr(lat,lon),{w,h}=sz();if(x<-40||y<-40||x>w+40||y>h+40)return;
+  const e=document.createElement("div");e.className="mk "+cls;e.style.left=x+"px";e.style.top=y+"px";if(text!=null)e.textContent=text;if(title)e.title=title;if(click)e.onclick=click;
+  MK.append(e);
+  if(label){const l=document.createElement("div");l.className="lab";l.style.left=x+"px";l.style.top=y+"px";l.textContent=label;MK.append(l);}
+}
+function drawMarks(){
+  MK.textContent="";
+  if(state.aws)for(const p of AWS)if(p.lat!=null)mark("aws"+((p.rn60||0)<0.5?" dry":""),p.lat,p.lon,(p.rn60??0)>=0.5?String(Math.round(p.rn60)):"·",`${p.name} · 최근 1시간 ${p.rn60??"-"}mm · 오늘 ${p.rnday??"-"}mm`+(p.area?` · ${p.area}`:""));
+  if(state.cam)for(const c of CAMS)mark("cam"+(c.kind==="국도"?" nat":""),c.lat,c.lon,null,`${c.name} · ${c.kind} (누르면 영상)`,()=>window.open(`/static/cctv_view.html?id=${encodeURIComponent(c.id)}&name=${encodeURIComponent(c.name)}`,"cctv_"+c.id,"popup=1,width=960,height=640"),c.name.replace(/^\[[^\]]*\]\s*/,""));
+  if(BASEPT)mark("base",BASEPT.lat,BASEPT.lon,null,BASEPT.label,null,BASEPT.label);
+}
+function drawStreams(){
+  OV.textContent="";if(!state.riv)return;
+  const NS="http://www.w3.org/2000/svg";
+  for(const s of STREAMS)for(const r of s.rings){
+    const pts=r.map(([lo,la])=>toScr(la,lo).map(v=>v.toFixed(1)).join(",")).join(" ");
+    const p=document.createElementNS(NS,"polygon");p.setAttribute("points",pts);p.setAttribute("fill","rgba(56,189,248,.35)");p.setAttribute("stroke","#38bdf8");p.setAttribute("stroke-width","1");OV.append(p);
+  }
+}
+let rivT=0,rivSeq=0;
+function loadStreams(){
+  clearTimeout(rivT);if(!state.riv){STREAMS=[];drawStreams();return;}
+  rivT=setTimeout(async()=>{
+    const{w,h}=sz(),a=[x2lon(CX-w/2,Z),y2lat(CY+h/2,Z),x2lon(CX+w/2,Z),y2lat(CY-h/2,Z)],seq=++rivSeq;
+    try{
+      const r=await fetch("/api/vw/streams?bbox="+a.map(v=>v.toFixed(4)).join(",")),d=await r.json();if(seq!==rivSeq)return;
+      if(!r.ok){STREAMS=[];show(d.error||"하천을 받지 못했습니다");setTimeout(()=>show(""),3500);}else{STREAMS=d.streams||[];show(STREAMS.length?"":"이 범위에는 하천망 자료가 없습니다");if(!STREAMS.length)setTimeout(()=>show(""),2500);}
+    }catch(e){STREAMS=[];}
+    drawStreams();
+  },450);
+}
+function redraw(tiles=true){if(tiles)drawTiles();drawMarks();drawStreams();$("#info").textContent=`확대 ${Z} · 드래그로 이동 · 휠로 확대 · 빨간 점이 기준 위치`;}
+function zoomTo(nz,px,py){
+  nz=Math.max(6,Math.min(19,nz));if(nz===Z)return;
+  const{w,h}=sz(),f=2**(nz-Z),ox=px??w/2,oy=py??h/2;
+  CX=(CX+ox-w/2)*f-(ox-w/2);CY=(CY+oy-h/2)*f-(oy-h/2);Z=nz;redraw();loadStreams();
+}
+let drag=null;
+map.addEventListener("pointerdown",e=>{if(e.target.classList.contains("mk"))return;drag={x:e.clientX,y:e.clientY,cx:CX,cy:CY};map.classList.add("drag");map.setPointerCapture(e.pointerId);});
+map.addEventListener("pointermove",e=>{if(!drag)return;CX=drag.cx-(e.clientX-drag.x);CY=drag.cy-(e.clientY-drag.y);const{w,h}=sz();[T1,T2].forEach(b=>{b.style.transform=`translate(${drag.cx-CX}px,${drag.cy-CY}px)`;});OV.style.transform=MK.style.transform=`translate(${drag.cx-CX}px,${drag.cy-CY}px)`;});
+const endDrag=()=>{if(!drag)return;drag=null;map.classList.remove("drag");[T1,T2,OV,MK].forEach(b=>b.style.transform="");redraw();loadStreams();};
+map.addEventListener("pointerup",endDrag);map.addEventListener("pointercancel",endDrag);
+map.addEventListener("wheel",e=>{e.preventDefault();const r=map.getBoundingClientRect();zoomTo(Z+(e.deltaY<0?1:-1),e.clientX-r.left,e.clientY-r.top);},{passive:false});
+map.addEventListener("dblclick",e=>{const r=map.getBoundingClientRect();zoomTo(Z+1,e.clientX-r.left,e.clientY-r.top);});
+$("#zi").onclick=()=>zoomTo(Z+1);$("#zo").onclick=()=>zoomTo(Z-1);
+document.querySelectorAll("#bases button").forEach(b=>b.onclick=()=>{BASE=b.dataset.b;document.querySelectorAll("#bases button").forEach(x=>x.classList.toggle("on",x===b));redraw();});
+const tg=(id,k)=>$(id).onclick=()=>{state[k]=!state[k];$(id).classList.toggle("on",state[k]);if(k==="riv"){if(state.riv&&Z<12)zoomTo(13);loadStreams();}redraw(false);};
+tg("#tgCam","cam");tg("#tgAws","aws");tg("#tgRiv","riv");
+$("#close").onclick=()=>window.close();
+addEventListener("keydown",e=>{if(e.key==="Escape")window.close();});
+addEventListener("resize",()=>redraw());
+(async()=>{
+  const prm=new URLSearchParams({n:"12"});if(REGION)prm.set("region",REGION);if(PLACE)prm.set("place",PLACE);
+  let d=null;try{d=await(await fetch("/api/cctv/near?"+prm)).json();}catch(e){}
+  if(!d||!d.basis){show("이 지역의 위치를 알 수 없습니다");return;}
+  BASEPT=d.basis;CAMS=d.cams||[];
+  if(d.basis.region){$("#title").textContent=d.basis.region+" 상세 지도";document.title=$("#title").textContent;}
+  if(d.basis.moved)show(`제보는 ${d.basis.reported}에서 올라왔지만 글에 ${d.basis.region}의 일이라고 적혀 있어 그 지역으로 보여 줍니다`);
+  $("#basis").textContent=`기준: ${d.basis.label} (${d.basis.detail})`;
+  Z=d.basis.kind==="place"||d.basis.kind==="camera"?14:12;CX=lon2x(d.basis.lon,Z);CY=lat2y(d.basis.lat,Z);
+  try{const w=await(await fetch("/api/weather")).json();AWS=(w.stations||[]).filter(p=>p.lat!=null&&Math.abs(p.lat-d.basis.lat)<0.6&&Math.abs(p.lon-d.basis.lon)<0.7);}catch(e){}
+  redraw();
+})();
+</script>
+</body>
+</html>

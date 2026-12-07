@@ -1,0 +1,7 @@
+starlette>=0.37
+uvicorn>=0.29
+python-multipart>=0.0.9
+pyyaml>=6.0
+pillow>=10.0          # 사진 축소·재업로드 탐지 (없어도 동작하지만 권장)
+# playwright>=1.44    # collector.mode: browser 를 쓸 때만. 설치 후 `playwright install chromium`
+# 영상 판독에는 시스템에 FFmpeg(ffmpeg, ffprobe)가 필요합니다.

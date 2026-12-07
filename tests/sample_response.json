@@ -1,0 +1,12 @@
+{
+  "_설명": "도구 시험용으로 만든 가상 응답입니다. 실제 제보톡 응답 형식이 아닙니다.",
+  "code": 0,
+  "result": {
+    "nextCursor": "abc123",
+    "items": [
+      {"talkId": "t-1001", "contents": "강남역 11번 출구 무릎까지 잠겼어요. 버스 못 다녀요", "regDate": "2026.10.08 14:21", "areaName": "서울특별시 강남구", "images": [{"url": "https://example.com/a.jpg", "type": "image"}]},
+      {"talkId": "t-1002", "contents": "여기는 비 그쳤어요", "regDate": "2026.10.08 14:19", "areaName": "대전광역시 서구", "images": []},
+      {"talkId": "t-1003", "contents": "창릉천 산책로 다 잠겼어요 들어가지 마세요", "regDate": "2026.10.08 14:15", "areaName": "경기도 고양시 덕양구", "images": [{"url": "https://example.com/v.mp4", "type": "video"}]}
+    ]
+  }
+}

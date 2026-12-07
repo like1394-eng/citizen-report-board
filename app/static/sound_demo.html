@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>제보톡 알림음 시험</title>
+<style>
+  body{font-family:"Malgun Gothic",system-ui,sans-serif;background:#0b1220;color:#e5e7eb;margin:0;padding:24px;line-height:1.6}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:#94a3b8;font-size:13px;margin-bottom:16px;max-width:760px}
+  .box{background:#111a2e;border:1px solid #243049;border-radius:10px;padding:14px 16px;margin-bottom:14px;max-width:760px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .snd{display:flex;flex-direction:column;align-items:flex-start;text-align:left;font:inherit;color:#e5e7eb;background:#1e3a5f;border:1px solid #2f5d8f;border-radius:8px;padding:8px 14px;cursor:pointer;min-width:200px}
+  .snd:hover{filter:brightness(1.25)}
+  .snd small{color:#cbd5e1;font-size:12px}
+  .snd.hot{background:#4a2c18;border-color:#c0652f}.snd.top{background:#561d24;border-color:#e0434f}
+  .snd.ev{background:#2b2147;border-color:#6a52b5}.snd.sys{background:#1f3b2e;border-color:#2f7a52}
+  button.plain{font:inherit;color:#e5e7eb;background:#1e293b;border:1px solid #334155;border-radius:8px;padding:8px 14px;cursor:pointer}
+  input{font:inherit;background:#0b1220;color:#e5e7eb;border:1px solid #243049;border-radius:6px;padding:2px 8px;width:9em}
+  input[type=number]{width:4em}
+  label{font-size:13px;color:#cbd5e1}
+  .warn{color:#fbbf24}
+  .note{color:#94a3b8;font-size:12.5px;margin-top:8px}
+  h2{font-size:15px;margin:0 0 8px}
+  #now{color:#7dd3fc;min-height:1.6em}
+</style>
+</head>
+<body>
+<h1>제보톡 알림음 시험</h1>
+<div class="sub">상황판에서 실제로 울리는 소리를 하나씩 골라 들어 봅니다. 소리·말·반복 횟수·빠르기는 상황판과 똑같습니다
+  (상황판 위쪽 '소리 시험' 버튼은 이 소리들을 차례로 한 번씩 들려 줍니다). 운영 기록에는 아무것도 남지 않습니다.</div>
+
+<div class="box">
+  <div>이 PC에서 상황판이 쓰는 목소리: <b id="voiceName">확인 중…</b></div>
+  <div id="voiceNote" class="warn note"></div>
+  <div class="row" style="margin-top:8px">
+    <label>지역 이름 <input id="region" value="강남구"></label>
+    <label>제보자 수 <input id="people" type="number" min="1" max="99" value="3">명</label>
+    <span class="note" style="margin:0">— '제보 몰림' 소리에서 읽는 부분입니다 (지역 이름이 잘 읽히는지 확인용)</span>
+  </div>
+</div>
+
+<div class="box">
+  <h2>지역 판정 (제보 몰림·급증)</h2>
+  <div class="row">
+    <button class="snd hot" data-s="damage"><b>① 제보 몰림 · 피해 발생</b><small>피해 발생 제보가 확인된 지역이 새로 생길 때 · 딩동 + 말 2번</small></button>
+    <button class="snd top" data-s="life"><b>② 제보 몰림 · 생명 위협</b><small>생명 위협 제보가 확인된 지역 · 사이렌 + 말 3번</small></button>
+    <button class="snd" data-s="burst"><b>③ 제보 급증</b><small>같은 종류 심각도 2 이상 제보자가 5명 이상 · 딩동 + 말 2번</small></button>
+  </div>
+  <div class="note">제보가 모이기만 하고 피해가 확인되지 않은 지역(옅은 색)은 소리가 나지 않습니다.</div>
+</div>
+
+<div class="box">
+  <h2>사건·자연재난</h2>
+  <div class="row">
+    <button class="snd ev" data-s="incident"><b>④ 사건</b><small>화재·사고 등 심각도 3 이상 사건 알림 · 삐삐삐 + 말 2번</small></button>
+    <button class="snd ev" data-s="wildfire"><b>⑤ 산불</b><small>산불 재난문자 또는 산불 속보 기사 · 삐삐삐 + 말 2번</small></button>
+    <button class="snd ev" data-s="quake"><b>⑥ 지진</b><small>규모 3.0 이상 국내 지진 통보 · 우웅 + 말 2번</small></button>
+  </div>
+</div>
+
+<div class="box">
+  <h2>시스템 문제 (해결될 때까지 반복)</h2>
+  <div class="row">
+    <button class="snd sys" data-s="link"><b>⑦ 서버 연결 끊김</b><small>1분마다 · 부드러운 딩동 + 말 1번</small></button>
+    <button class="snd sys" data-s="collect"><b>⑧ 제보 수집 중단</b><small>1분마다 · 부드러운 딩동 + 말 1번</small></button>
+    <button class="snd sys" data-s="ai"><b>⑨ AI 판독 오류</b><small>5분마다 · 부드러운 딩동 + 말 1번</small></button>
+  </div>
+  <div class="note">AI 판독이 꺼졌을 때는 "제보톡 AI 판독 꺼짐. 확인하세요"라고 말합니다. 문제가 둘 이상이면 더 급한 것(서버 → 수집 → AI 순) 하나만 말합니다.</div>
+</div>
+
+<div class="box" id="oldBox">
+  <h2>판정을 기존 점수로 되돌렸을 때 <small id="oldState" style="color:#94a3b8;font-weight:400">(지금은 쓰지 않음)</small></h2>
+  <div class="row">
+    <button class="snd hot" data-s="kyung"><b>기존 점수 · 경계</b><small>기존 점수 화면에서 경계 지역이 새로 생길 때 · 딩동 + 말 2번</small></button>
+    <button class="snd top" data-s="simgak"><b>기존 점수 · 심각</b><small>기존 점수 화면에서 심각 지역 · 사이렌 + 말 3번</small></button>
+  </div>
+  <div class="note">설정(config.yaml의 levels.primary)을 old로 되돌린 뒤, 상황판 위쪽 '표시'에서 '기존 점수'를 고르면 이 소리가 납니다. 이때 제보 급증 경보는 울리지 않습니다.</div>
+</div>
+
+<div class="box">
+  <div class="row"><button class="plain" id="all">모두 차례로 듣기</button><button class="plain" id="stop">소리 멈춤</button><span id="now"></span></div>
+</div>
+
+<script>
+/* 소리·말 정의는 상황판(index.html)의 playSound · chime · VOICE_PLAN · sndTests 와 같게 유지한다. 한쪽을 바꾸면 다른 쪽도 바꿀 것 */
+const $=s=>document.querySelector(s);
+let ac=null,timers=[],stopped=false;
+function ctx(){ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();return ac;}
+function bus(){const o=ac.createGain(),c=ac.createDynamicsCompressor();o.gain.value=.9;o.connect(c);c.connect(ac.destination);return o;}
+function tone(out,t,f0,f1,dur,type,vol){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);if(f1!==f0)o.frequency.linearRampToValueAtTime(f1,t+dur);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.02);g.gain.setValueAtTime(vol,t+Math.max(.03,dur-.06));g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(out);o.start(t);o.stop(t+dur+.02);}
+/* 말 앞에 붙는 짧은 소리 (상황판 chime) */
+function chime(kind,t){const o=bus();
+  if(kind==="soft"){tone(o,t,784,784,.25,"sine",.4);tone(o,t+.22,587,587,.4,"sine",.4);return .7;}
+  if(kind==="loud"){tone(o,t,1047,1047,.15,"square",.45);tone(o,t+.17,784,784,.15,"square",.45);tone(o,t+.34,1047,1047,.25,"square",.45);return .65;}
+  if(kind==="siren"){for(let k=0;k<2;k++){tone(o,t+k,650,1250,.5,"sawtooth",.5);tone(o,t+k+.5,1250,650,.5,"sawtooth",.5);}return 2.0;}
+  if(kind==="rumble"){tone(o,t,240,150,.8,"sawtooth",.55);tone(o,t,120,75,.8,"square",.3);return .9;}
+  for(let k=0;k<3;k++)tone(o,t+k*.17,1500,1500,.1,"square",.45);return .6;}   // pulse
+/* 한국어 목소리가 없을 때 상황판이 대신 내는 효과음 (상황판 playSound) */
+function effect(kind,t){const o=bus();
+  if(kind==="alert"){for(let k=0;k<4;k++){tone(o,t+k,650,1250,.5,"sawtooth",.55);tone(o,t+k+.5,1250,650,.5,"sawtooth",.55);}return 4.2;}
+  if(kind==="incident"){for(let g=0;g<3;g++)for(let k=0;k<3;k++)tone(o,t+g*1.05+k*.17,1500,1500,.1,"square",.5);return 3.2;}
+  if(kind==="quake"){for(let k=0;k<3;k++){tone(o,t+k*1.05,240,150,.9,"sawtooth",.6);tone(o,t+k*1.05,120,75,.9,"square",.35);}return 3.2;}
+  for(let k=0;k<2;k++){tone(o,t+k*1.2,660,660,.45,"triangle",.5);tone(o,t+k*1.2+.5,440,440,.6,"triangle",.5);}return 2.4;}   // system
+const PLAN={alert:{chime:"loud",n:2,rate:1.2,pitch:1.2},incident:{chime:"pulse",n:2,rate:1.15,pitch:1.15},quake:{chime:"rumble",n:2,rate:1.0,pitch:.8},system:{chime:"soft",n:1,rate:.95,pitch:.95}};
+const crowd=()=>`제보톡 제보 몰림! ${($("#region").value||"강남구").trim()}, 제보자 ${Math.max(1,+$("#people").value||1)}명`;
+const SAMPLES={
+  damage:()=>["alert",crowd(),null],
+  life:()=>["alert",crowd(),{chime:"siren",n:3}],
+  burst:()=>["alert","제보톡 제보 급증!",null],
+  incident:()=>["incident","제보톡 사건!",null],
+  wildfire:()=>["incident","제보톡 산불!",null],
+  quake:()=>["quake","제보톡 지진!",null],
+  link:()=>["system","제보톡 서버 연결 끊김. 확인하세요",null],
+  collect:()=>["system","제보톡 제보 수집 중단. 확인하세요",null],
+  ai:()=>["system","제보톡 AI 판독 오류. 확인하세요",null],
+  kyung:()=>["alert","제보톡 경계!",null],
+  simgak:()=>["alert","제보톡 심각!",{chime:"siren",n:3}]};
+const OLD_ONLY=["kyung","simgak"];   // '모두 차례로 듣기'에서는 지금 판정 방식에 맞는 소리만
+/* 상황판과 같은 방식으로 목소리를 고른다: 한국어 목소리 중 이 PC에 설치된 것 → 없으면 첫 번째 한국어 목소리 */
+const koVoice=()=>{const vs=speechSynthesis.getVoices().filter(v=>/^ko/i.test(v.lang));return vs.find(v=>v.localService)||vs[0]||null;};
+function showVoice(){
+  const v=koVoice(),all=speechSynthesis.getVoices().length;
+  $("#voiceName").textContent=v?`${v.name}${v.localService?"":" (인터넷 필요)"}`:all?"한국어 목소리 없음":"확인 중…";
+  $("#voiceNote").textContent=v||!all?"":"이 PC에는 한국어 목소리가 없어 상황판은 말 없이 효과음만 냅니다. Windows 설정 > 시간 및 언어 > 음성에서 한국어 음성을 추가하면 말로 알립니다.";
+}
+function stopAll(){stopped=true;timers.forEach(clearTimeout);timers=[];speechSynthesis.cancel();if(ac){ac.close();ac=null;}$("#now").textContent="";}
+function play(key){
+  return new Promise(res=>{
+    ctx();stopped=false;
+    const[kind,say,opt]=SAMPLES[key](),plan={...PLAN[kind],...(opt||{})},v=koVoice();
+    $("#now").textContent="재생 중: "+say+(v&&plan.n>1?` ×${plan.n}`:"")+(v?"":" (효과음만)");
+    if(!v){const w=effect(kind,ac.currentTime+.02);timers.push(setTimeout(()=>{$("#now").textContent="";res();},w*1000));return;}
+    const w=chime(plan.chime,ac.currentTime+.03);let i=0;
+    const next=()=>{if(stopped||i>=plan.n){$("#now").textContent="";res();return;}i++;
+      const u=new SpeechSynthesisUtterance(say);u.lang="ko-KR";u.voice=v;u.rate=plan.rate;u.pitch=plan.pitch;u.volume=1;
+      u.onend=u.onerror=()=>timers.push(setTimeout(next,200));speechSynthesis.speak(u);};
+    timers.push(setTimeout(next,w*1000+80));
+  });
+}
+document.querySelectorAll("button[data-s]").forEach(b=>b.onclick=()=>{stopAll();play(b.dataset.s);});
+let PRIMARY="new";
+$("#all").onclick=async()=>{stopAll();for(const k of Object.keys(SAMPLES)){if(PRIMARY!=="old"&&OLD_ONLY.includes(k))continue;await play(k);if(stopped)break;await new Promise(r=>timers.push(setTimeout(r,500)));}};
+$("#stop").onclick=stopAll;
+speechSynthesis.onvoiceschanged=showVoice;showVoice();setTimeout(showVoice,1500);
+/* 상황판이 지금 어느 판정을 쓰는지 (서버 설정 levels.primary). 못 읽으면 기본값(new)으로 둔다 */
+fetch("/api/state").then(r=>r.json()).then(st=>{PRIMARY=st.levels_primary||"new";
+  if(PRIMARY==="old"){$("#oldState").textContent="(지금 이 상태입니다)";$("#oldState").style.color="#fbbf24";
+    $(".sub").append(" 지금은 판정을 기존 점수로 되돌린 상태입니다 — 아래 '기존 점수' 소리를 함께 확인하세요.");}
+}).catch(()=>{});
+</script>
+</body>
+</html>

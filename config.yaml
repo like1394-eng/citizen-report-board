@@ -1,0 +1,323 @@
+# 국민제보 AI 상황판 설정 (공개 저장소 기본값)
+# 처음에는 collector.mode: mock(가상 제보), analyzer.mode: rules(규칙 판독)라 인터넷·AI 키 없이 바로 실행됩니다.
+# 실제 운영: collector.mode: http, analyzer.mode: hybrid + 환경변수에 키 (README 참고)
+
+server:
+  # 127.0.0.1 = 이 PC 안에서만 접속됩니다 (상황실 PC 앞에서 직접 보는 운영에 안전).
+  # 다른 PC의 브라우저에서도 접속하게 하려면 0.0.0.0 으로 바꾸고 ops\allow_lan.bat 을 실행하세요 (로그인이 없으니 사내망에서만).
+  host: 127.0.0.1
+  port: 8080
+
+database: data/jebotalk.db
+media_dir: data/media
+
+# ─────────────────────────────────────────────
+# 수집기
+#   mock    : 가상 제보 생성 (시연·개발용)
+#   http    : 제보톡 데이터 요청을 직접 호출 (1순위)
+#   browser : Playwright로 페이지를 열어 응답을 가로챔 (http가 막힐 때)
+#   off     : 수집 안 함 (상황판에서 수동 입력만)
+# ─────────────────────────────────────────────
+collector:
+  mode: mock                # 실제 운영은 http (제보톡 목록을 직접 받음)
+  interval_sec: 60         # 평시 폴링 간격
+  fast_interval_sec: 15     # 공식 특보가 발효된 지역이 있을 때 간격
+  mock_speed: 1.0           # mock 모드에서 제보 생성 속도 배수
+
+  video:                     # 제보톡 영상: 재생창이 쓰는 주소로 실제 영상을 받아 장면 4컷을 판독 (실패하면 대표 사진 한 장으로 판독)
+    enabled: true
+    pool: cbox12
+    ticket: safety
+    max_height: 480          # 판독용으로 이 해상도 이하 중 가장 큰 것 하나만 받는다 (480P 약 2MB)
+    max_mb: 12               # 이보다 큰 파일은 받지 않음
+    keep_original: true      # 저장(다운로드)용으로 가장 높은 화질 영상을 따로 보관 (false 면 판독용 화질만)
+    original_max_mb: 200     # 원본 화질 영상이 이보다 크면 보관하지 않음
+
+  http:
+    # 개발자도구 Network 탭에서 확인한 제보 목록 요청 정보를 채웁니다. README 1단계 참고.
+    # 네이버 날씨 제보톡(전국) = 네이버 댓글(cbox) 목록. 최신순 100건을 받는다.
+    url: "https://apis.naver.com/commentBox/cbox/web_naver_list_jsonp.json"
+    method: GET
+    params:                 # 항상 붙는 파라미터
+      ticket: safety
+      templateId: default
+      pool: cbox12
+      lang: ko
+      country: KR
+      objectId: warn_jebo2024_00
+      groupId: warn_jebo2024
+      listType: group
+      sort: NEW
+      page: 1
+      pageSize: 100
+      initialize: "true"
+      replyPageSize: 0
+    region_param: ""        # 지역 코드를 넣는 파라미터 이름 (전국 한 번에 받으면 비움)
+    regions: []             # region_param에 넣을 지역 코드 목록
+    cursor_param: ""        # 다음 페이지 파라미터 이름 (증분 수집에 쓰지 않으면 비움)
+    more:                   # 이어 받기: 첫 쪽(최신 100건)이 모두 처음 보는 글이면, 이미 받은 글에 닿을 때까지 더 예전 쪽을 받는다
+      max_pages: 10         #   (제보가 한꺼번에 몰리거나 서버가 꺼졌다 켜졌을 때 놓친 구간). 한 번에 더 받을 최대 쪽 수, 0 이면 끔
+      next_path: result.morePage.next   # 응답 속 '다음(더 예전 글)' 표시 위치 (page 번호를 바꾸면 같은 100건이 옴)
+      params:               # 다음 쪽 요청에 넣을 파라미터 ({next} = 위 표시 값)
+        pageType: more
+        moreParam.direction: next
+        moreParam.next: "{next}"
+      drop: [initialize]    # 다음 쪽 요청에서 뺄 파라미터
+    headers:
+      User-Agent: "Mozilla/5.0 (compatible; jebotalk-alert/1.0)"   # 헤더 값은 영문만 가능
+      Referer: "https://weather.naver.com/"
+    # 응답 JSON에서 제보 배열의 위치 (점으로 구분). tools/inspect_sample.py 가 제안해 줍니다.
+    list_path: result.commentList
+    # 제보 1건 안의 필드 위치
+    fields:
+      id: commentNo
+      text: contents
+      posted_at: regTime
+      author: userIdNo          # 작성자 식별 코드. 저장할 때 되돌릴 수 없는 값으로 바꿔서, 같은 사람의 반복 제보를 1명으로 세는 데만 씁니다 (비우면 건마다 별개로 셈)
+      region: metaInfo.description   # 행정구역 이름 (예: "제주특별자치도 서귀포시")
+      media: attachmentList     # 첨부 배열 (없으면 비움)
+      media_url: imageUrl       # 첨부 배열 원소 안의 주소 필드 (원소가 문자열이면 비움)
+      media_type: type          # 원소 안의 종류 필드 (없으면 확장자로 판단)
+
+  browser:
+    page_url: ""                # 제보톡 페이지 주소
+    response_url_contains: ""   # 가로챌 데이터 요청 주소에 들어 있는 문자열
+    reload_sec: 60
+
+# ─────────────────────────────────────────────
+# AI 판독
+#   external : 외부 API (Claude)
+#   local    : 내부 설치 모델 (vLLM 등 OpenAI 호환 서버)
+#   hybrid   : 정밀 판독은 외부, 실패 시 내부 → 규칙
+#   rules    : 키워드 규칙만 (AI 없음)
+# 어느 모드든 실패하면 다음 순서로 자동 전환: external → local → rules
+# ─────────────────────────────────────────────
+analyzer:
+  mode: rules                # 실제 운영은 hybrid (규칙으로 거른 뒤 AI 판독, ANTHROPIC_API_KEY 필요)
+  workers: 4
+  max_images: 4
+  external:
+    api_key_env: ANTHROPIC_API_KEY     # 이 환경변수에서 키를 읽습니다 (파일에 키를 적지 마세요)
+    base_url: https://api.anthropic.com/v1/messages
+    model: claude-sonnet-5-5   # 모델은 여기서만 바꿉니다. 더 싼 모델: claude-haiku-5-5
+    effort: low                # 생각 깊이: low(싸고 빠름) / medium / high. 분류 작업이라 low 로 시작
+    max_tokens: 2048           # 답변 길이 한도 (생각에 쓰는 토큰도 포함되므로 넉넉히)
+    timeout_sec: 60
+  local:
+    # 내부 모델 서버를 설치하기 전에는 비워 둡니다 (주소가 있으면 AI가 막힐 때마다 접속을 시도하고 오류 기록이 쌓임).
+    # 설치 후 예: http://127.0.0.1:8000/v1/chat/completions
+    base_url: ""
+    model: Qwen2.5-VL-7B-Instruct
+    api_key_env: LOCAL_LLM_KEY         # 필요 없으면 비워 둔 채로 사용
+    timeout_sec: 90
+
+# ─────────────────────────────────────────────
+# 위험도 기준 (시연판과 같은 값, 재현 시험 후 조정)
+# ─────────────────────────────────────────────
+scoring:
+  window_min: 90
+  half_life_min: 30
+  spike_window_min: 30
+  thresholds: {관심: 1.4, 주의: 2.4, 경계: 3.2, 심각: 4.0}
+  dismiss_rearm: 0.6         # 오탐 처리 후 이만큼 더 오르면 다시 알림
+  hold_min: 10             # '관심'·'주의'는 한 번 오르면 점수가 내려가도 이 시간(분) 동안 단계를 유지 (기준선 근처에서 켜졌다 꺼졌다 하는 것 방지, 0이면 끔). '경계' 이상에는 적용하지 않음
+
+# ─────────────────────────────────────────────
+# 단계 기준 (제보 1~4단계, app/levels.py) — 2026-11-05부터 단계·경보음은 이 기준으로 정하고, 위 점수는 '제보 활동 지수'(참고 값)로 보인다. 제보 급증 경보는 활동 지수가 아니라 '심각도 2 이상 서로 다른 5명'으로 정한다
+#   1단계 지켜볼 것 / 2단계 확인 시작 / 3단계 대응 판단 / 4단계 즉시 대응. 기준표는 tests/test_levels_spec.py
+# ─────────────────────────────────────────────
+levels:
+  low_window_min: 30         # 심각도 1~2 제보가 증거로 남는 시간(분)
+  high_window_min: 90        # 심각도 3 이상(피해 관련) 제보가 증거로 남는 시간(분)
+  low_cred_conf: 0.4         # 신뢰도가 이보다 낮으면(또는 전언·장난·과거사진 의심) 0.5명으로 센다
+  low_cred_weight: 0.5
+  photo_guard:               # 사진 판독만으로는 단계를 올리지 않는다: 사진 심각도가 높아도 글에 피해 내용이 없거나 신뢰도가 낮으면 '사람 확인 필요'로 표시 (2026-11-16 강릉 사례)
+    enabled: true
+    media_min: 4             # 사진 판독 심각도가 이 값 이상일 때 검사
+    text_max: 2              # 글만 본 심각도가 이 값 이하(글에 피해 내용 없음)면 보호
+    conf_below: 0.8          # 판독 신뢰도가 이 값 미만이면 보호 (사진으로 3단계가 되려면 글에 피해 내용 + 신뢰도 이 값 이상)
+  sms_window_min: 120        # 4단계 확인에 쓰는 공식 재난문자의 유효 시간(분)
+  primary: new               # 단계·경보음을 정하는 기준. new = 새 기준(기본) / old = 예전 점수 방식(관심~심각)으로 되돌리기 (서버를 다시 켜면 반영)
+  step_down_min: 30          # 3·4단계가 증거 시간이 끝나 낮아질 때, 한꺼번에 내리지 않고 이 간격(분)마다 한 단계씩 내린다
+  burst_people: 5            # 제보 급증 경보: 같은 시군구에서 같은 종류로 심각도 2 이상을 올린 서로 다른 사람이 이 수 이상이면 울린다 (단계와 별개)
+  trial_started: 2026-10-21  # 나란히 운영 시작일
+  trial:                     # 전환 검토를 알릴 때: 14일 + 2단계 이상 사례 5건, 또는 7일 + 10건 (14일 지나도 사례가 적으면 '근거 부족' 표시)
+    min_days: 14
+    min_events: 5
+    early_days: 7
+    early_events: 10
+
+# ─────────────────────────────────────────────
+# 사건 알림 (사회재난: 화재·폭발·붕괴·교통사고·가스화학누출·정전단수통신·인명사고·다중운집)
+#   지역 점수와 별개로, 제보가 1건이어도 목록에 올리고 담당자가 확인중/사실/오보를 표시한다.
+# ─────────────────────────────────────────────
+incidents:
+  window_hours: 24           # 최근 몇 시간 안의 제보를 사건으로 보여 줄지
+  gap_min: 180               # 같은 지역·같은 유형에서 마지막 제보 뒤 이 시간(분) 안에 올라오면 같은 사건
+  min_severity: 2            # 이 심각도 미만의 제보는 사건으로 올리지 않음
+
+# 사건 알림의 외부 확인: 사건 카드에 '공식 재난문자가 나갔는지', '관련 기사가 있는지'를 붙인다 (판단은 담당자가 한다)
+#   키는 환경변수로만 읽는다. 없으면 카드에 '키 없음'으로 표시되고 나머지는 그대로 동작한다.
+external_check:
+  enabled: true
+  sms:                       # 긴급재난문자: 재난안전데이터 공유플랫폼 (safetydata.go.kr) 의 서비스키
+    enabled: true
+    api_key_env: SAFETYDATA_KEY
+    url: https://www.safetydata.go.kr/V2/api/DSSP-IF-00247
+    refresh_sec: 60          # 사건을 살피는 주기(실제 호출은 아래 fetch_sec 마다)
+    fetch_sec: 300           # 전국 긴급재난문자를 이 간격으로만 받는다 (하루 호출 한도 때문에 시도별 1분 호출은 금지)
+    lookback_hours: 24       # 오늘 0시부터가 아니라 이 시간 전 날짜부터 조회
+    max_pages: 5             # 최대 100건 x 5쪽 (오래된 것부터 오므로 마지막 쪽들)
+  traffic:                   # 도로 돌발상황(국토교통부 → 재난안전데이터 공유플랫폼 '돌발상황정보' DSSP-IF-20620, 갱신 1시간). 같은 SAFETYDATA_KEY 를 쓰되 이 자료에 대한 이용신청·승인이 따로 필요
+    enabled: true
+    api_key_env: SAFETYDATA_TRAFFIC_KEY   # 재난안전데이터 플랫폼은 자료마다 키가 따로 발급된다 (돌발상황 전용 키)
+    refresh_sec: 600         # 교통사고·붕괴 등 도로와 관련된 사건이 있을 때만 이 간격으로 확인
+    radius_km: 20            # 사건 위치에서 이 거리 안의 돌발상황만
+    num_of_rows: 500
+    max_pages: 6
+  news:                      # 뉴스 검색: 네이버 검색 API (developers.naver.com) 또는 구글 뉴스(키 필요 없음)
+    enabled: true
+    provider: auto           # auto = 네이버 키(NAVER_CLIENT_ID/SECRET)가 있으면 네이버, 없으면 구글 뉴스 / naver / google
+    google_when: 6h          # 구글 뉴스에서 이 기간 안의 기사만 검색 (6h = 6시간, 1d = 1일)
+    max_age_min: 180         # 사건 확인용 기사는 발행 후 이 시간(분) 안의 것만 (방금·최근 일어난 일만 보는 상황판)
+    client_id_env: NAVER_CLIENT_ID
+    client_secret_env: NAVER_CLIENT_SECRET
+    refresh_sec: 300         # 사건마다 이 간격으로만 다시 검색 (하루 한도 25,000회)
+    display: 20
+    max_incidents: 10
+
+# ─────────────────────────────────────────────
+# 자연재난 공식 정보: 태풍·지진·산사태 예보 (공공데이터포털 인증키 KMA_API_KEY 하나로 모두 호출)
+#   태풍·지진은 상황판 위에 지금 상황으로 띄우고, 지역 상세에서 태풍·지진 제보와 맞춰 본다.
+#   산사태 예보는 산림청 심의 승인 뒤에 쓸 수 있다 (그 전에는 '승인 대기'로 표시되고 나머지는 그대로 동작).
+# ─────────────────────────────────────────────
+hazards:
+  enabled: true
+  api_key_env: KMA_API_KEY
+  refresh_sec: 60            # 이 간격으로 확인하되, 정보마다 아래 자기 주기가 지나야 실제로 다시 받는다
+  typhoon:
+    enabled: true
+    refresh_sec: 600
+    active_hours: 36         # 마지막 통보문이 이 시간 안이면 '활동 중'인 태풍
+  quake:
+    enabled: true
+    refresh_sec: 60
+    lookback_days: 2         # 이 서비스는 오늘 기준 3일 전까지만 조회됨
+  landslide:                 # 산림청 산사태 예보(주의보·경보). 재난안전데이터 공유플랫폼 DSSP-IF-00734 (20분마다 갱신, 하루 한도 1,000회). 공공데이터포털 쪽은 provider 를 지우면 쓴다(승인 대기)
+    enabled: true
+    provider: safetydata
+    api_key_env: SAFETYDATA_LANDSLIDE_KEY
+    refresh_sec: 1200
+    max_age_hours: 72        # 발령 뒤 이 시간이 지나면 해제 기록이 없어도 끝난 것으로 본다 (자료에 해제가 빠진 오래된 발령이 많음)
+  wildfire:                  # 산불 감시: 전국 산불 재난문자(CBS)와 산불 기사(구글 뉴스). 산불 상황은 상황실 전용 시스템이 보므로 여기서는 문자·언론만 보여 준다
+    enabled: true
+    refresh_sec: 600           # 재난문자 호출 한도(하루)를 아끼려고 10분마다
+    sms:
+      max_pages: 3           # 재난문자는 오래된 것부터 오므로 마지막 3쪽(최대 300건)을 읽음 (6시간 안 문자만 쓴다)
+  snow:                      # 적설(눈 쌓인 깊이)·24시간 신적설: 기상청 API허브 kma_snow1.php (키는 KMA_HUB_KEY)
+    enabled: true
+    api_key_env: KMA_HUB_KEY
+    min_cm: 0                  # 쌓인 눈·24시간 새 눈·3시간 새 눈 중 가장 큰 값이 이 값(cm) 이상인 관측소만 받는다. 0 이면 0.1cm 부터
+    trust_cm: 1.0              # 쌓인 눈이 이 값 미만(아주 적음)이면 '새로 내린 눈' 기록(3시간·24시간)이 함께 있어야 눈으로 인정 (서리·습기 센서 오작동 제외)
+    refresh_sec: 600
+
+# ─────────────────────────────────────────────
+# 강수·레이더 겹쳐 보기 (기상청 API허브, 환경변수 KMA_HUB_KEY)
+#   레이더 합성(HSR) 영상과 AWS 강우 관측을 받아 지도에 겹친다. 실제 지상 강수·침수와는 다른 참고 자료다.
+#   AWS 관측소 위치(위경도) 목록이 data/aws_stations.csv (열: stn,lat,lon,name)에 있으면 전국 관측소가 표시된다.
+#   없으면 위치를 아는 33곳만 표시된다.
+# ─────────────────────────────────────────────
+weather:
+  enabled: true
+  api_key_env: KMA_HUB_KEY
+  refresh_sec: 300           # 레이더·AWS 를 다시 받는 간격 (레이더는 5분 간격 자료, 파일 약 1MB라 하루 약 300MB)
+  radar_lag_min: 8           # 관측 후 파일이 올라오기까지 걸리는 시간 (분, 약 7분). 아직 없으면 5분 전 것을 자동으로 시도
+  radar_frames: 12           # 재생할 레이더 장 수 (5분 간격 × 12 = 최근 1시간). 시작할 때 지난 장들을 받아 채움 (약 10~20초)
+  overlay_scale: 1.25       # 레이더 그림 해상도 배율 (크면 선명하지만 느림). 그림 범위는 지도보다 넓게 그려 화면 양옆까지 채움
+  region_radius_cells: 8     # 시군구 중심에서 레이더를 읽는 반경 (격자 칸, 1칸=500m → 약 4km)
+
+# ─────────────────────────────────────────────
+# 공식 특보 (운영 시 기상청 특보 API로 교체: app/official.py)
+# ─────────────────────────────────────────────
+official:
+  source: kma
+  refresh_sec: 300            # 기상청 특보를 다시 읽는 간격(초)
+  # static: 직접 적은 특보만 반영. 시험할 때만 아래 예시를 풀어 쓰세요 (실제 제보에도 점수가 더해집니다).
+  static: []
+  #  - {province: 서울특별시, name: 호우경보, types: [호우, 침수, 하천범람], weight: 0.7}
+  #  - {province: 경기도, name: 호우주의보, types: [호우, 침수, 하천범람, 산사태], weight: 0.4}
+  # kma: 기상청 특보 자동 연동. source: kma 로 바꾸고 환경변수 KMA_API_KEY 에 공공데이터포털 인증키를 넣습니다.
+  kma:
+    url: https://apis.data.go.kr/1360000/WthrWrnInfoService/getPwnCd   # 특보코드조회: 구역별 발표·해제
+    api_key_env: KMA_API_KEY
+    window_days: 7              # 최근 며칠치 발표·해제를 보고 지금 상태를 만든다 (특보가 며칠 이어질 수 있어 넉넉히)
+    num_of_rows: 500
+    max_pages: 20
+    params: {}
+
+# ─────────────────────────────────────────────
+# 도로 CCTV 실시간 영상 (app/cctv.py): 국토교통부 국가교통정보센터(ITS) 'CCTV 화상자료' — 고속도로·국도 약 1만 1천 대.
+#   사건 카드·지역 상세·제보 피드의 'CCTV' 버튼과 지도 'CCTV' 레이어(자세히 모드)에서 상황판 안 작은 창으로 재생한다.
+#   인증키: 환경변수 ITS_API_KEY (its.go.kr 마이페이지 → 인증키 상세정보 → 서비스 이용에 'CCTV 화상자료' 체크). 하루 1,000건 한도.
+# ─────────────────────────────────────────────
+cctv:
+  enabled: true
+  api_key_env: ITS_API_KEY
+  refresh_hours: 12          # 전국 목록을 다시 받는 간격 (한 번에 2건 호출)
+  reuse_min: 50              # 영상 주소(2시간 유효)를 다시 묻지 않고 쓰는 시간 (분)
+  daily_limit: 1000          # ITS 하루 호출 한도 — 95%에 닿으면 자정까지 더 부르지 않는다
+  near_count: 8              # '근처 CCTV' 목록에 보일 수
+  near_km: 25                # 시군구 중심에서 이 거리(km) 안의 카메라 (장소 이름이 맞으면 2배 거리까지)
+  cache: data/cctv_list.json
+
+# ─────────────────────────────────────────────
+# 브이월드 (app/vworld.py): 제보 장소의 시설·명소·도로명 좌표 찾기 → 도로 CCTV 기준점. 키: 환경변수 VWORLD_KEY, 서비스 주소(domain)를 붙여 호출
+# ─────────────────────────────────────────────
+vworld:
+  enabled: true
+  api_key_env: VWORLD_KEY
+  domain: localhost          # 인증키 신청 때 등록한 서비스 주소
+  radius_km: 30              # 시군구청에서 이 거리 안에서만 찾는다
+  cache: data/vworld_cache.json
+
+# ─────────────────────────────────────────────
+# 건물 정보 (app/building.py): 사건 장소에 주소·건물 이름이 있으면 그 필지(브이월드)의 건축물대장 표제부를 사건 카드에 한 줄로.
+#   국토교통부 건축HUB 건축물대장정보 서비스(세움터와 같은 자료). 키: 공공데이터포털 KMA_API_KEY (활용 승인 필요)
+# ─────────────────────────────────────────────
+building:
+  enabled: true
+  api_key_env: KMA_API_KEY
+  daily_limit: 1000          # 하루 조회 한도 — 95%에 닿으면 자정까지 더 부르지 않는다 (필지마다 저장해 같은 곳은 다시 묻지 않음)
+  cache: data/building_cache.json
+
+# ─────────────────────────────────────────────
+# 통계 보고서 (app/reports.py): 근무별(주간 08~17시 → 17시, 야간 17~08시 → 다음 날 08시)과 월보(매월 1일 08시)를
+#   한글(hwpx)·PDF 로 자동 생성한다. 한글 파일은 kordoc(report_engine 폴더, Node.js 20 이상)이 만든다 — 한글 프로그램 불필요.
+#   PDF 는 이 PC 에 한글이 있으면 한글로, 없으면 Edge/Chrome 으로 만든다. 직접 만들기: py -3.12 tools\make_report.py
+# ─────────────────────────────────────────────
+reports:
+  enabled: false               # 근무 보고서 자동 생성 (켜려면 report_engine 에서 npm install 뒤 true — README 참고)
+  dir: data/reports            # data/reports/2026/11/2026-11-20_주간.hwpx 처럼 저장
+  org: 중앙재난안전상황실 서울상황센터   # 보고서 제목 아래 기관 이름
+  start_date: 2026-11-20       # 이 날짜부터의 근무만 자동 생성 (그 전은 기록 저장 전이라 tools\make_report.py 로 직접)
+  catchup_days: 2              # 서버가 꺼져 있던 동안 끝난 근무는 이 일수 안이면 켜졌을 때 만든다
+  grace_min: 3                 # 근무가 끝나고 이만큼(분) 기다렸다 만든다 (늦게 판독된 제보까지)
+  month_hour: 8                # 월보를 만드는 시각 (매월 1일)
+  pdf: auto                    # auto(한글 있으면 한글, 없으면 브라우저) / hancom / browser / off
+  upload:                      # 만든 보고서를 보고서 사이트(Netlify)에 자동으로 올린다 (서버 PC에서 나가는 방향만)
+    enabled: false             # 사이트를 만들고 키를 저장한 뒤 true
+    url: ""                    # 보고서 사이트 주소 (https://...)
+    key_env: REPORT_UPLOAD_KEY # 업로드 전용 키를 담은 환경변수 이름 (setx 로 저장)
+  shift_style: reference       # 근무별 보고서 모양: reference(사용자가 고친 레퍼런스 app/report_templates/shift.hwpx) / kordoc(예전 서식)
+  fit: true                    # reference 일 때 한글로 재 보며 쪽 아래 빈 곳·쪽 넘김·몇 글자 줄바꿈을 맞춘다 (한글 있는 PC, 1~2분 더 걸림)
+  keep_table_rows: 22          # 이 행 수 이하의 표는 쪽 끝에서 끊지 않고 통째로 다음 쪽으로 (더 큰 표는 나누되 머리 행을 되풀이)
+  kordoc:
+    preset: report             # kordoc 공문서 보고서 서식 (제목표·요약 상자·Ⅰ 장 띠·□○ 항목·표 머리 음영)
+    font: gothic               # 맑은 고딕
+    levels: "0=맑은 고딕/13/bold,1=맑은 고딕/11.5/plain"   # □ 항목 13pt 굵게, ○ 세부 11.5pt (기본 서식은 □ 가 16pt 라 근무 보고에는 큼)
+
+# ─────────────────────────────────────────────
+# 휴대폰 알림: 사용 안 함 (보안 지침상 텔레그램 등 외부 메신저 금지 — 코드에서도 전송이 막혀 있다)
+# ─────────────────────────────────────────────
+notify:
+  enabled: false

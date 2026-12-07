@@ -1,0 +1,37 @@
+# 기록·운영 자료 (각 PC 안에만 둔다)
+data/
+logs/
+backups/
+dist/
+installers/
+wheels/
+_wheels/
+
+# 키·비밀 (절대 올리지 않는다)
+API키.txt
+.env
+*.key
+author_salt*
+
+# 만들어지는 파일·개인 파일
+__pycache__/
+*.pyc
+.pytest_cache/
+sample*.json
+!tests/sample_response.json
+kma_response_*.json
+*.zip
+*.db
+*.sqlite*
+
+# 서버 PC에서 생기는 파일
+VERSION
+config.default.yaml
+config.server.bak
+*.bak
+
+# 보고서 엔진(kordoc) 설치 파일 — 각 PC에서 npm install
+report_engine/node_modules/
+
+# Local Netlify folder
+.netlify

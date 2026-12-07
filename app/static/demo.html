@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>모의 상황 시연 · 국민제보 AI 상황판</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+body{padding:0 20px 24px}
+.d-banner{position:sticky;top:0;z-index:10;margin:0 -20px 14px;padding:8px 20px;background:#6b4a00;border-bottom:2px solid #f5b301;color:#ffe9b0;font-size:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.d-banner b{color:#fff}
+.d-wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.d-head h1{margin:6px 0 2px;font-size:20px}
+.d-head p{margin:0;color:var(--ink-2);font-size:13px}
+.d-pick{display:flex;gap:8px;flex-wrap:wrap}
+.d-pick button,.d-ctl button{background:var(--panel-2,#1b2330);border:1px solid var(--line-2);color:var(--ink);border-radius:99px;padding:5px 14px;font-size:12.5px;cursor:pointer}
+.d-pick button.on{background:var(--accent);border-color:var(--accent);color:#04121c;font-weight:700}
+.d-ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.d-ctl input[type=range]{flex:1 1 360px;accent-color:var(--accent)}
+.d-clock{font-family:"IBM Plex Mono",monospace;font-size:15px;min-width:92px}
+.d-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+@media (max-width:900px){.d-grid{grid-template-columns:1fr}}
+.d-card{border:1px solid var(--line);border-radius:var(--r);background:var(--panel,#121923);padding:14px 16px}
+.d-card h2{margin:0 0 8px;font-size:12.5px;color:var(--ink-3);font-weight:600;letter-spacing:.02em}
+.d-new{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.d-badge{font-size:22px;font-weight:700;padding:8px 16px;border-radius:10px;border:2px solid;white-space:nowrap}
+.d-todo{margin-top:10px;padding:8px 12px;border-left:3px solid var(--accent);background:rgba(56,189,248,.08);font-size:14px}
+.d-todo b{color:var(--accent)}
+.d-why{margin-top:8px;font-size:13px;color:var(--ink-2)}
+.d-old{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--ink-2)}
+.d-old .lvchip{padding:3px 12px;border-radius:99px;border:1px solid var(--line-2);color:var(--ink);font-weight:600}
+.d-bar{display:flex;height:22px;border-radius:6px;overflow:hidden;border:1px solid var(--line);margin:4px 0 2px;position:relative}
+.d-bar span{flex:1 1 0;min-width:0}
+.d-bar .cur{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;box-shadow:0 0 6px #fff}
+.d-barlbl{font-size:11.5px;color:var(--ink-3);display:flex;justify-content:space-between}
+.d-feed{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto}
+.d-rep{border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;background:rgba(255,255,255,.02);animation:dpop .5s ease-out}
+@keyframes dpop{from{background:rgba(56,189,248,.25)}to{background:rgba(255,255,255,.02)}}
+.d-rep .h{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--ink-3)}
+.d-rep .h b{color:var(--ink)}
+.d-rep .t{margin-top:3px;font-size:14px}
+.d-chip{padding:1px 8px;border-radius:99px;border:1px solid var(--line-2);font-size:11.5px;color:var(--ink)}
+.d-off{padding:2px 10px;border-radius:6px;font-size:12px;border:1px solid}
+.d-note{font-size:12px;color:var(--ink-3)}
+.d-leg{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-2)}
+.d-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<div class="d-banner"><b>모의 상황 시연</b><span>아래 내용은 모두 <b>가상의 상황</b>입니다. 실제 사건·제보가 아니며 운영 기록에는 아무것도 저장되지 않습니다.</span><a href="/" style="color:#ffe9b0;margin-left:auto">← 상황판으로</a></div>
+<div class="d-wrap">
+  <div class="d-head"><h1 id="dTitle">불러오는 중…</h1><p id="dAbout"></p></div>
+  <div class="d-pick" id="dPick"></div>
+  <div class="d-ctl">
+    <button type="button" id="dPlay">▶ 재생</button><button type="button" id="dRestart">처음부터</button>
+    <span class="d-clock" id="dClock">+0분</span>
+    <input type="range" id="dSlider" min="0" max="100" value="0" aria-label="시간">
+    <label class="d-note"><select id="dSpeed" aria-label="재생 속도"><option value="1000">느리게</option><option value="500" selected>보통</option><option value="200">빠르게</option></select></label>
+  </div>
+  <div class="d-grid">
+    <div class="d-card">
+      <h2>지금 몰린 제보 (색이 진할수록 위험)</h2>
+      <div class="d-new"><span class="d-badge" id="dBadge">몰린 제보 없음</span><span id="dOff"></span></div>
+      <div class="d-todo" id="dTodo"></div>
+      <div class="d-why" id="dWhy"></div>
+      <h2 style="margin-top:14px">시간에 따른 색 변화</h2>
+      <div class="d-barlbl"><span id="dLblNew">제보 몰림 색 (경보음의 기준)</span></div><div class="d-bar" id="dBarNew"></div>
+      <div class="d-barlbl"><span id="dLblOld">제보 활동 지수 (참고용 · 경보음 기준 아님)</span></div><div class="d-bar" id="dBarOld"></div>
+      <div class="d-barlbl"><span>+0분</span><span id="dEnd"></span></div>
+      <div class="d-leg" id="dLeg" style="margin-top:6px"></div>
+    </div>
+    <div class="d-card">
+      <h2>올라온 제보 (판독 결과)</h2>
+      <div class="d-feed" id="dFeed"></div>
+      <div class="d-note" style="margin-top:8px" id="dCompare"></div>
+    </div>
+  </div>
+</div>
+<script>
+const COL=["var(--lv0)","var(--lv1)","var(--lv2)","var(--lv3)","var(--lv4)"];
+const TODO=["","추이를 지켜보기","제보 내용·레이더·특보를 보고 확인 시작","상황을 확인하고 대응 여부 판단, 유관기관에 확인","즉시 보고·전파, 현장 확인 요청"];
+let D=null,cur=null,t=0,timer=null;
+const $=s=>document.querySelector(s);
+/* 제보 종류 표시: 기상청 특보 이름(한파·폭염)과 헷갈리지 않게 추위·더위로, 뒤에 '제보'를 붙인다 (상황판과 같은 표기) */
+const TN={"한파":"추위","폭염":"더위"},tj=t=>!t||t==="없음"||t==="기타"?(TN[t]||t):(TN[t]||t)+" 제보";
+const LEG_NEW=["몰린 제보 없음","제보가 모임","피해 우려","피해 발생 확인","생명 위협 확인"];   // 상황판 범례와 같은 말
+/* 색이 없을 때(기준 미만)는 사람 수만 보이면 '몰렸다'로 읽히므로 "몰린 제보 없음 (제보자 N명 · 기준 미만)"으로 쓴다 */
+const nm=(l,crowd)=>{if(l)return crowd||LEG_NEW[l];const m=/제보자 ([\d.]+)명/.exec(crowd||"");return m?`몰린 제보 없음 (제보자 ${m[1]}명 · 기준 미만)`:LEG_NEW[0];};
+function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="text")e.textContent=v;else if(k==="style")e.style.cssText=v;else e.setAttribute(k,v);}kids.flat().forEach(k=>k!=null&&e.append(k));return e;}
+function pick(id){
+  cur=D.scenarios.find(s=>s.id===id);stop();t=0;
+  document.querySelectorAll("#dPick button").forEach(b=>b.classList.toggle("on",b.dataset.id===id));
+  $("#dTitle").textContent=cur.title;$("#dAbout").textContent=cur.about+"  ("+cur.region+")";
+  $("#dSlider").max=cur.last;$("#dEnd").textContent="+"+cur.last+"분";
+  for(const[id2,key]of[["#dBarNew","new_level"],["#dBarOld","old_level"]]){const b=$(id2);b.textContent="";cur.rows.forEach(r=>b.append(el("span",{style:`background:${COL[r[key]]}`,title:`+${r.minute}분`})));b.append(el("div",{class:"cur",id:id2.slice(1)+"Cur"}));}
+  render();
+}
+function rowAt(m){return cur.rows.reduce((a,r)=>r.minute<=m?r:a,cur.rows[0]);}
+function render(){
+  const r=rowAt(t),lv=r.new_level;
+  $("#dClock").textContent="+"+t+"분";$("#dSlider").value=t;
+  const b=$("#dBadge");b.textContent=nm(lv,r.crowd);b.style.borderColor=COL[lv];b.style.color=lv?"#fff":"var(--ink-2)";b.style.background=lv?`color-mix(in srgb, ${COL[lv]} 28%, transparent)`:"transparent";
+  $("#dOff").innerHTML="";const off=cur.official.filter(o=>o.minute<=t).pop();
+  if(off&&off.name)$("#dOff").append(el("span",{class:"d-off",style:`border-color:${/경보/.test(off.name)?"#ef4444":"#f59e0b"};color:${/경보/.test(off.name)?"#fca5a5":"#fcd34d"}`,text:"기상청 "+off.name+" 발효 중"}));
+  $("#dTodo").textContent="";if(lv){$("#dTodo").append(el("b",{text:"할 일  "}),TODO[lv]);}else $("#dTodo").append(el("b",{text:"지금은  "}),"몰린 재난 제보가 없습니다.");
+  $("#dWhy").textContent=lv?"근거: "+r.reason:"";
+  const cp=t/Math.max(1,cur.last)*100;
+  for(const id of["#dBarNewCur","#dBarOldCur"])$(id).style.left=cp+"%";
+  const f=$("#dFeed");f.textContent="";
+  const posted=cur.reports.filter(x=>x.minute<=t).reverse();
+  if(!posted.length)f.append(el("div",{class:"d-note",text:"아직 제보가 없습니다. ▶ 재생을 누르세요."}));
+  posted.forEach(x=>f.append(el("div",{class:"d-rep"},el("div",{class:"h"},el("b",{text:"+"+x.minute+"분"}),el("span",{text:"제보자 "+x.who}),
+    el("span",{class:"d-chip",text:x.severity?`${tj(x.type)} · 심각도 ${x.severity}`:"재난과 무관"}),x.photo?el("span",{class:"d-chip",text:"사진 확인 · 심각도 "+x.photo}):null),el("div",{class:"t",text:x.text}))));
+  $("#dCompare").textContent=D.primary==="old"
+    ?`참고: 같은 시점의 기존 점수는 ${r.old_score.toFixed(2)} (${D.old_names[r.old_level]}) 입니다. 지금 상황판은 판정을 기존 점수로 되돌린 상태라, 기존 점수 화면에서는 경계 이상일 때 경보음이 울립니다.`
+    :`참고: 같은 시점의 제보 활동 지수는 ${r.old_score.toFixed(2)} 입니다. 경보음은 위의 제보 몰림(색)으로 정합니다.`;
+}
+function stop(){if(timer){clearInterval(timer);timer=null;}$("#dPlay").textContent="▶ 재생";}
+function play(){if(timer){stop();return;}if(t>=cur.last)t=0;$("#dPlay").textContent="❚❚ 멈춤";timer=setInterval(()=>{t=Math.min(cur.last,t+1);render();if(t>=cur.last)stop();},+$("#dSpeed").value);}
+(async()=>{
+  D=await (await fetch("/api/demo")).json();
+  if(D.primary==="old"){   // 상황판 판정을 기존 점수로 되돌린 상태: 경보음 기준 설명을 그에 맞춘다
+    $("#dLblNew").textContent="제보 몰림 색 (새 기준 · 지금은 비교용)";
+    $("#dLblOld").textContent="기존 점수 단계 (지금 경보음 기준 · 되돌린 상태)";
+  }
+  const p=$("#dPick");D.scenarios.forEach(s=>p.append(el("button",{type:"button","data-id":s.id,text:s.title})));
+  p.addEventListener("click",e=>{const b=e.target.closest("button");if(b)pick(b.dataset.id);});
+  $("#dPlay").onclick=play;$("#dRestart").onclick=()=>{stop();t=0;render();play();};
+  $("#dSlider").oninput=e=>{stop();t=+e.target.value;render();};
+  $("#dSpeed").onchange=()=>{if(timer){stop();play();}};
+  const leg=$("#dLeg");[0,1,2,3,4].forEach(l=>leg.append(el("span",{},el("i",{style:`background:${COL[l]}`}),LEG_NEW[l])));
+  // 주소로 상황과 시점을 고를 수 있다: /demo?s=flood&t=60 (캡처·설명용)
+  const qs=new URLSearchParams(location.search),sid=qs.get("s"),tt=qs.get("t");
+  pick(D.scenarios.some(x=>x.id===sid)?sid:D.scenarios[0].id);
+  if(tt!==null&&tt!==""&&!isNaN(+tt)){t=Math.max(0,Math.min(cur.last,+tt));render();}
+})();
+</script>
+</body>
+</html>

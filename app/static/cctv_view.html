@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>도로 CCTV</title>
+<!-- 상황판 CCTV 창의 '↗ 새 창': 카메라 한 대를 따로 띄운다 (다른 모니터로 옮겨 계속 볼 수 있게).
+     영상 주소는 2시간이 지나면 만료되므로 100분마다 새 주소로 바꾸고, 끊기거나 25초 넘게 멈추면 알아서 다시 연결한다. -->
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#000;color:#e4e9ef;font:13px "IBM Plex Sans KR","Malgun Gothic",sans-serif;overflow:hidden}
+#bar{position:fixed;left:0;right:0;top:0;z-index:2;display:flex;gap:8px;align-items:center;padding:7px 10px;
+  background:linear-gradient(rgba(0,0,0,.8),rgba(0,0,0,0));transition:opacity .3s}
+body.idle #bar{opacity:0}
+#bar b{font-size:15px}
+#bar .sp{flex:1}
+#clock{color:#9aa8b8;font-variant-numeric:tabular-nums}
+#src{color:#6a7a8c;font-size:11px}
+button{background:#1a2330;color:#e4e9ef;border:1px solid #334255;border-radius:6px;padding:3px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:#7cc4e4}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#msg{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#cbd5e1;padding:0 20px;z-index:1}
+#msg button{margin-top:8px}
+body.snap::after{content:"";position:fixed;inset:0;background:#fff;pointer-events:none;animation:sn .4s ease-out forwards;z-index:3}
+@keyframes sn{from{opacity:.75}to{opacity:0}}
+</style>
+</head>
+<body>
+<div id="bar">
+  <b id="nm">도로 CCTV</b><span id="clock"></span><span id="src">국가교통정보센터 · 실제보다 30초~1분 늦을 수 있음</span>
+  <span class="sp"></span>
+  <button id="snap" type="button" title="지금 화면을 사진(JPG)으로 저장합니다">📷 저장</button>
+  <button id="fs" type="button" title="화면 가득 (Esc 로 돌아옴). 영상을 두 번 눌러도 됩니다">⛶ 전체화면</button>
+  <button id="cl" type="button" title="이 창을 닫습니다">닫기 ✕</button>
+</div>
+<video id="v" autoplay muted playsinline crossorigin="anonymous"></video>
+<div id="msg">영상 주소를 받는 중…</div>
+<script>
+const $=s=>document.querySelector(s),v=$("#v"),msg=$("#msg");
+const q=new URLSearchParams(location.search),ID=q.get("id")||"",NAME=q.get("name")||"도로 CCTV";
+document.title="CCTV · "+NAME;$("#nm").textContent=NAME;
+v.muted=true;
+const z=n=>String(n).padStart(2,"0");
+let hls=null,lastT=-1,lastMove=Date.now(),started=false,busy=false,fails=0,refreshAt=0;
+const say=(t,btn)=>{msg.hidden=false;msg.textContent=t;if(btn){const b=document.createElement("button");b.textContent="다시 연결";b.onclick=()=>{fails=0;start(true);};msg.append(document.createElement("br"),b);}};
+function detach(){try{if(hls){hls.destroy();hls=null;}v.pause();v.removeAttribute("src");v.load();}catch(e){}}
+let hlsLoading=null;
+const loadHls=()=>window.Hls?Promise.resolve():(hlsLoading||(hlsLoading=new Promise((ok,no)=>{const s=document.createElement("script");
+  s.src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js";s.onload=ok;s.onerror=()=>{hlsLoading=null;no();};document.head.append(s);})));
+async function start(fresh){
+  if(busy)return;busy=true;started=false;
+  say(fresh?"다시 연결하는 중…":"영상 주소를 받는 중…");
+  let d;
+  try{const r=await fetch(`/api/cctv/${encodeURIComponent(ID)}/stream`+(fresh?"?fresh=1":""));d=await r.json();if(!r.ok)throw new Error(d.error||("요청 실패 "+r.status));}
+  catch(e){busy=false;retry("영상을 열지 못했습니다 — "+e.message);return;}
+  detach();say("영상을 불러오는 중…");
+  lastMove=Date.now();started=true;busy=false;refreshAt=Date.now()+100*60000;   // 주소는 2시간 유효 → 100분마다 새로
+  if(v.canPlayType("application/vnd.apple.mpegurl")){v.src=d.url;v.play().catch(()=>{});return;}
+  try{await loadHls();}catch(e){say("이 브라우저는 실시간 영상을 재생하지 못합니다. Chrome·Edge 를 최신으로 올려 주세요.");return;}
+  if(!window.Hls||!Hls.isSupported()){say("이 브라우저는 실시간 영상을 재생하지 못합니다.");return;}
+  hls=new Hls();hls.loadSource(d.url);hls.attachMedia(v);
+  hls.on(Hls.Events.ERROR,(ev,data)=>{if(data&&data.fatal)retry("영상이 끊겼습니다");});
+  v.play().catch(()=>{});
+}
+/* 새 창은 오래 띄워 두는 용도라 계속 다시 시도한다: 3초 → 10초 → 30초 → 이후 1분마다 */
+function retry(why){
+  if(busy)return;started=false;fails++;
+  const wait=[3,10,30][fails-1]||60;
+  say(`${why} — ${wait}초 뒤 다시 연결합니다`,fails>=3);
+  clearTimeout(retry.t);retry.t=setTimeout(()=>start(true),wait*1000);
+}
+v.addEventListener("playing",()=>{msg.hidden=true;fails=0;lastMove=Date.now();});
+v.addEventListener("timeupdate",()=>{if(v.currentTime!==lastT){lastT=v.currentTime;lastMove=Date.now();}});
+v.addEventListener("error",()=>{if(started)retry("영상이 끊겼습니다");});
+setInterval(()=>{
+  const d=new Date();$("#clock").textContent=`${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+  if(started&&!busy&&!v.paused&&Date.now()-lastMove>25000)retry("화면이 멈췄습니다");
+  if(started&&!busy&&refreshAt&&Date.now()>refreshAt)start(true);
+},1000);
+const full=()=>{try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen();}catch(e){}};
+$("#fs").onclick=full;v.addEventListener("dblclick",e=>{e.preventDefault();full();});
+$("#cl").onclick=()=>window.close();
+$("#snap").onclick=()=>{
+  if(!v.videoWidth){say("아직 영상이 나오지 않아 저장할 수 없습니다");setTimeout(()=>{if(started)msg.hidden=true;},2500);return;}
+  try{
+    const c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight+28;const g=c.getContext("2d");g.drawImage(v,0,0);
+    const d=new Date(),ts=`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`;
+    g.fillStyle="#0d1219";g.fillRect(0,v.videoHeight,c.width,28);g.fillStyle="#fff";g.font="15px 'Malgun Gothic',sans-serif";
+    g.fillText(`${NAME} · ${ts} · 국가교통정보센터 CCTV`,8,v.videoHeight+19);
+    const file=`CCTV_${NAME.replace(/[\\/:*?"<>|\[\]\s]+/g,"_").replace(/^_+|_+$/g,"")}_${ts.replace(/[-: ]/g,"").replace(/^(\d{8})/,"$1_")}.jpg`;
+    c.toBlob(b=>{if(!b)return;const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=file;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},3000);},"image/jpeg",0.9);
+    document.body.classList.remove("snap");void document.body.offsetWidth;document.body.classList.add("snap");
+  }catch(e){say("이 영상은 사진으로 저장할 수 없습니다");}
+};
+/* 마우스를 3초 움직이지 않으면 위 줄을 숨긴다 (영상만 보이게) */
+let idleT=0;const wake=()=>{document.body.classList.remove("idle");clearTimeout(idleT);idleT=setTimeout(()=>document.body.classList.add("idle"),3000);};
+addEventListener("mousemove",wake);wake();
+if(ID)start(false);else say("카메라가 지정되지 않았습니다. 상황판의 CCTV 창에서 ↗ 를 눌러 여세요.");
+</script>
+</body>
+</html>
